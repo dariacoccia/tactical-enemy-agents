@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visualizzazione dei test di ricerca</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #182230; background: #f3f5f9; }
+    body { max-width: 1050px; margin: 0 auto; padding: 28px 18px 50px; }
+    h1 { margin-bottom: 6px; }
+    .intro { color: #526175; margin-top: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 20px 0 26px; }
+    .legend span { display: inline-flex; align-items: center; gap: 7px; }
+    .swatch { width: 19px; height: 19px; border-radius: 5px; border: 1px solid #8692a0; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 18px; }
+    .card { background: white; border: 1px solid #dce2ea; border-radius: 14px; padding: 18px; box-shadow: 0 2px 8px #1822300d; }
+    .heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    h2 { font-size: 1.15rem; margin: 0; }
+    .card p { min-height: 2.6em; color: #526175; }
+    .status { font-size: .75rem; font-weight: 800; padding: 5px 9px; border-radius: 20px; }
+    .pass { background: #d8f5e4; color: #0a6740; }
+    .fail { background: #ffe0dc; color: #a62c23; }
+    .grid { display: grid; grid-template-columns: repeat(var(--cols), 52px); gap: 4px; margin: 16px 0; overflow-x: auto; }
+    .tile { width: 52px; height: 52px; position: relative; border: 1px solid #c6cdd7; border-radius: 6px; background: #f8fafc; display: grid; place-items: center; box-sizing: border-box; }
+    .coord { position: absolute; top: 3px; left: 4px; font-size: 9px; color: #465569; }
+    .symbol { font-size: 22px; font-weight: 800; }
+    .cost { position: absolute; right: 4px; bottom: 3px; font-size: 10px; font-weight: 700; }
+    .reachable { background: #bde8f9; border-color: #66b5d9; }
+    .actor { background: #ffdf88; border-color: #ca9222; }
+    .enemy-target { background: #ffb9ae; border-color: #d65444; }
+    .closest-enemy { background: #ffd8b2; border-color: #c9792c; }
+    .ally-target { background: #b9ebbf; border-color: #59ae67; }
+    .approach { outline: 3px solid #7145ba; outline-offset: -5px; }
+    .cliff { background: #4e5766; color: white; }
+    .cliff .coord { color: white; }
+    .dead { background: #d7dbe1; color: #637083; }
+    .other-unit { background: #eee7d5; }
+    .results { display: grid; gap: 5px; font-size: .88rem; }
+    .results div { display: flex; gap: 8px; flex-wrap: wrap; }
+    .results strong { min-width: 158px; }
+    .results span { overflow-wrap: anywhere; }
+    @media (max-width: 520px) { .cards { grid-template-columns: 1fr; } .card { padding: 14px; } }
+  </style>
+</head>
+<body>
+  <h1>Ricerca delle unità</h1>
+  <p class="intro">Risultati calcolati dal codice Python. Il numero +N su una casella indica il costo pagato solo quando vi si entra. Scenari corretti: 10/10.</p>
+  <div class="legend">
+    <span><i class="swatch actor"></i> Unità selezionata</span>
+    <span><i class="swatch reachable"></i> Casella raggiungibile</span>
+    <span><i class="swatch enemy-target"></i> Nemico in range</span>
+    <span><i class="swatch closest-enemy"></i> Nemico da raggiungere</span>
+    <span><i class="swatch ally-target"></i> Alleato in range</span>
+    <span><i class="swatch approach"></i> Destinazione di avvicinamento</span>
+    <span><i class="swatch cliff"></i> Ostacolo</span>
+    <span><i class="swatch dead"></i> Unità sconfitta</span>
+  </div>
+  <main class="cards">
+      <section class="card">
+        <div class="heading"><h2>Movimento e bersagli</h2><span class="status pass">PASS</span></div>
+        <p>Il cavaliere si muove di 2 caselle e colpisce a distanza 1.</p>
+        <div class="grid" style="--cols:5"><div class="tile reachable actor" title="Unità selezionata: Spear — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (0, 1); costo in entrata: 1"><span class="coord">0,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (0, 2); costo in entrata: 1"><span class="coord">0,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile enemy-target" title="Nemico #100 — (0, 3); costo in entrata: 1"><span class="coord">0,3</span><span class="symbol">N</span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (0, 4); costo in entrata: 1"><span class="coord">0,4</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (1, 0); costo in entrata: 1"><span class="coord">1,0</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (1, 1); costo in entrata: 1"><span class="coord">1,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (1, 2); costo in entrata: 1"><span class="coord">1,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (1, 3); costo in entrata: 1"><span class="coord">1,3</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (1, 4); costo in entrata: 1"><span class="coord">1,4</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (2, 0); costo in entrata: 1"><span class="coord">2,0</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile ally-target" title="Alleato #2 — (2, 1); costo in entrata: 1"><span class="coord">2,1</span><span class="symbol">A</span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (2, 2); costo in entrata: 1"><span class="coord">2,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (2, 3); costo in entrata: 1"><span class="coord">2,3</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (2, 4); costo in entrata: 1"><span class="coord">2,4</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (3, 0); costo in entrata: 1"><span class="coord">3,0</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (3, 1); costo in entrata: 1"><span class="coord">3,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (3, 2); costo in entrata: 1"><span class="coord">3,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (3, 3); costo in entrata: 1"><span class="coord">3,3</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (3, 4); costo in entrata: 1"><span class="coord">3,4</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (4, 0); costo in entrata: 1"><span class="coord">4,0</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (4, 1); costo in entrata: 1"><span class="coord">4,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (4, 2); costo in entrata: 1"><span class="coord">4,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (4, 3); costo in entrata: 1"><span class="coord">4,3</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (4, 4); costo in entrata: 1"><span class="coord">4,4</span><span class="symbol"></span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0), (0, 1), (1, 0), (0, 2), (1, 1), (2, 0)</span></div>
+          <div><strong>Nemici in range</strong><span>100</span></div>
+          <div><strong>Alleati in range</strong><span>2</span></div>
+          <div><strong>Nemico più vicino</strong><span>nessuno</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>nessuna</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Avvicinamento corpo a corpo</h2><span class="status pass">PASS</span></div>
+        <p>Il cavaliere non può attaccare ora: avanza di 2 caselle verso il nemico lungo il percorso minimo.</p>
+        <div class="grid" style="--cols:6"><div class="tile reachable actor" title="Unità selezionata: Spear — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (0, 1); costo in entrata: 1"><span class="coord">0,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable approach" title="Casella libera — (0, 2); costo in entrata: 1"><span class="coord">0,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (0, 3); costo in entrata: 1"><span class="coord">0,3</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (0, 4); costo in entrata: 1"><span class="coord">0,4</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile closest-enemy" title="Nemico #100 — (0, 5); costo in entrata: 1"><span class="coord">0,5</span><span class="symbol">N</span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0), (0, 1), (0, 2)</span></div>
+          <div><strong>Nemici in range</strong><span>nessuno</span></div>
+          <div><strong>Alleati in range</strong><span>nessuno</span></div>
+          <div><strong>Nemico più vicino</strong><span>100</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>(0, 2)</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Nemico più vicino per costo</h2><span class="status pass">PASS</span></div>
+        <p>Il fiume costa 3 in entrata. Il cavaliere raggiunge il nemico 101 lungo il percorso che passa da (1, 1).</p>
+        <div class="grid" style="--cols:6"><div class="tile reachable actor" title="Unità selezionata: Spear — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (0, 1); costo in entrata: 3"><span class="coord">0,1</span><span class="symbol"></span><span class="cost">+3</span></div><div class="tile" title="Casella libera — (0, 2); costo in entrata: 1"><span class="coord">0,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (0, 3); costo in entrata: 1"><span class="coord">0,3</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile other-unit" title="Nemico #100 — (0, 4); costo in entrata: 1"><span class="coord">0,4</span><span class="symbol">N</span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (0, 5); costo in entrata: 1"><span class="coord">0,5</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (1, 0); costo in entrata: 1"><span class="coord">1,0</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable approach" title="Casella libera — (1, 1); costo in entrata: 1"><span class="coord">1,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (1, 2); costo in entrata: 1"><span class="coord">1,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (1, 3); costo in entrata: 1"><span class="coord">1,3</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (1, 4); costo in entrata: 1"><span class="coord">1,4</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (1, 5); costo in entrata: 1"><span class="coord">1,5</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (2, 0); costo in entrata: 1"><span class="coord">2,0</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (2, 1); costo in entrata: 1"><span class="coord">2,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (2, 2); costo in entrata: 1"><span class="coord">2,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile closest-enemy" title="Nemico #101 — (2, 3); costo in entrata: 1"><span class="coord">2,3</span><span class="symbol">N</span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (2, 4); costo in entrata: 1"><span class="coord">2,4</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (2, 5); costo in entrata: 1"><span class="coord">2,5</span><span class="symbol"></span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0), (1, 0), (1, 1), (2, 0)</span></div>
+          <div><strong>Nemici in range</strong><span>nessuno</span></div>
+          <div><strong>Alleati in range</strong><span>nessuno</span></div>
+          <div><strong>Nemico più vicino</strong><span>101</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>(1, 1)</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Attraversare un alleato</h2><span class="status pass">PASS</span></div>
+        <p>Il mago paga 2 per entrare nel bosco occupato dall&#x27;alleato e 1 per uscirne. Può fermarsi oltre l&#x27;alleato, ma non sopra di lui.</p>
+        <div class="grid" style="--cols:4"><div class="tile reachable actor" title="Unità selezionata: Tome — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile ally-target" title="Alleato #2 — (0, 1); costo in entrata: 2"><span class="coord">0,1</span><span class="symbol">A</span><span class="cost">+2</span></div><div class="tile reachable" title="Casella libera — (0, 2); costo in entrata: 1"><span class="coord">0,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile enemy-target" title="Nemico #100 — (0, 3); costo in entrata: 1"><span class="coord">0,3</span><span class="symbol">N</span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0), (0, 2)</span></div>
+          <div><strong>Nemici in range</strong><span>100</span></div>
+          <div><strong>Alleati in range</strong><span>2</span></div>
+          <div><strong>Nemico più vicino</strong><span>nessuno</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>nessuna</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Costo in entrata</h2><span class="status pass">PASS</span></div>
+        <p>Il bosco costa 2: il cavaliere può entrarci, ma non proseguire. Il nemico resta fuori range.</p>
+        <div class="grid" style="--cols:4"><div class="tile reachable actor" title="Unità selezionata: Spear — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile reachable approach" title="Casella libera — (0, 1); costo in entrata: 2"><span class="coord">0,1</span><span class="symbol"></span><span class="cost">+2</span></div><div class="tile" title="Casella libera — (0, 2); costo in entrata: 1"><span class="coord">0,2</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile closest-enemy" title="Nemico #100 — (0, 3); costo in entrata: 1"><span class="coord">0,3</span><span class="symbol">N</span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0), (0, 1)</span></div>
+          <div><strong>Nemici in range</strong><span>nessuno</span></div>
+          <div><strong>Alleati in range</strong><span>nessuno</span></div>
+          <div><strong>Nemico più vicino</strong><span>100</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>(0, 1)</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Partenza senza costo</h2><span class="status pass">PASS</span></div>
+        <p>Partire dal bosco non costa 2; entrare nelle due caselle successive costa 1 + 1.</p>
+        <div class="grid" style="--cols:3"><div class="tile reachable actor" title="Unità selezionata: Spear — (0, 0); costo in entrata: 2"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+2</span></div><div class="tile reachable" title="Casella libera — (0, 1); costo in entrata: 1"><span class="coord">0,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (0, 2); costo in entrata: 1"><span class="coord">0,2</span><span class="symbol"></span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0), (0, 1), (0, 2)</span></div>
+          <div><strong>Nemici in range</strong><span>nessuno</span></div>
+          <div><strong>Alleati in range</strong><span>nessuno</span></div>
+          <div><strong>Nemico più vicino</strong><span>nessuno</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>nessuna</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Percorso meno costoso</h2><span class="status pass">PASS</span></div>
+        <p>La casella in basso a destra è raggiungibile passando da destra: costo totale 2.</p>
+        <div class="grid" style="--cols:2"><div class="tile reachable actor" title="Unità selezionata: Spear — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (0, 1); costo in entrata: 1"><span class="coord">0,1</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile reachable" title="Casella libera — (1, 0); costo in entrata: 2"><span class="coord">1,0</span><span class="symbol"></span><span class="cost">+2</span></div><div class="tile reachable" title="Casella libera — (1, 1); costo in entrata: 1"><span class="coord">1,1</span><span class="symbol"></span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0), (0, 1), (1, 0), (1, 1)</span></div>
+          <div><strong>Nemici in range</strong><span>nessuno</span></div>
+          <div><strong>Alleati in range</strong><span>nessuno</span></div>
+          <div><strong>Nemico più vicino</strong><span>nessuno</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>nessuna</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Ostacolo e attacco a distanza</h2><span class="status pass">PASS</span></div>
+        <p>La roccia blocca il movimento, ma il mago raggiunge il nemico con raggio 2.</p>
+        <div class="grid" style="--cols:5"><div class="tile reachable actor" title="Unità selezionata: Tome — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile cliff" title="Ostacolo — (0, 1); costo in entrata: 0"><span class="coord">0,1</span><span class="symbol">×</span></div><div class="tile enemy-target" title="Nemico #100 — (0, 2); costo in entrata: 1"><span class="coord">0,2</span><span class="symbol">N</span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (0, 3); costo in entrata: 1"><span class="coord">0,3</span><span class="symbol"></span><span class="cost">+1</span></div><div class="tile" title="Casella libera — (0, 4); costo in entrata: 1"><span class="coord">0,4</span><span class="symbol"></span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0)</span></div>
+          <div><strong>Nemici in range</strong><span>100</span></div>
+          <div><strong>Alleati in range</strong><span>nessuno</span></div>
+          <div><strong>Nemico più vicino</strong><span>nessuno</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>nessuna</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Nemico sconfitto</h2><span class="status pass">PASS</span></div>
+        <p>Il nemico resta sulla griglia, ma non compare tra i bersagli vivi.</p>
+        <div class="grid" style="--cols:2"><div class="tile reachable actor" title="Unità selezionata: Spear — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile dead" title="Nemico #100 (sconfitto) — (0, 1); costo in entrata: 1"><span class="coord">0,1</span><span class="symbol">N</span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>(0, 0)</span></div>
+          <div><strong>Nemici in range</strong><span>nessuno</span></div>
+          <div><strong>Alleati in range</strong><span>nessuno</span></div>
+          <div><strong>Nemico più vicino</strong><span>nessuno</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>nessuna</span></div>
+        </div>
+      </section>
+      <section class="card">
+        <div class="heading"><h2>Unità selezionata sconfitta</h2><span class="status pass">PASS</span></div>
+        <p>Una unità senza HP restituisce tre liste vuote.</p>
+        <div class="grid" style="--cols:2"><div class="tile dead" title="Unità selezionata: Spear — (0, 0); costo in entrata: 1"><span class="coord">0,0</span><span class="symbol">U</span><span class="cost">+1</span></div><div class="tile dead" title="Nemico #100 (sconfitto) — (0, 1); costo in entrata: 1"><span class="coord">0,1</span><span class="symbol">N</span><span class="cost">+1</span></div></div>
+        <div class="results">
+          <div><strong>Caselle raggiungibili</strong><span>nessuna</span></div>
+          <div><strong>Nemici in range</strong><span>nessuno</span></div>
+          <div><strong>Alleati in range</strong><span>nessuno</span></div>
+          <div><strong>Nemico più vicino</strong><span>nessuno</span></div>
+          <div><strong>Casella di avvicinamento</strong><span>nessuna</span></div>
+        </div>
+      </section></main>
+</body>
+</html>

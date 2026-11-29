@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fire Emblem IA — Visualizzatore Battaglia</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --ally: #38bdf8;
+      --ally-dark: #0284c7;
+      --enemy: #f87171;
+      --enemy-dark: #dc2626;
+      --accent: #f59e0b;
+      --fort: #64748b;
+      --forest: #15803d;
+      --river: #0284c7;
+      --village: #b45309;
+      --cliff: #334155;
+      --plain: #1e293b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--card-border);
+      margin-bottom: 24px;
+    }
+    h1 { font-size: 1.6rem; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      font-size: 0.85rem;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-weight: 700;
+      background: #334155;
+      color: white;
+    }
+    .badge-ally { background: #0369a1; color: #bae6fd; }
+    .badge-enemy { background: #991b1b; color: #fecaca; }
+    .badge-draw { background: #854d0e; color: #fef08a; }
+
+    /* Layout Principale */
+    .battle-container {
+      display: grid;
+      grid-template-columns: auto 380px;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 1100px) {
+      .battle-container { grid-template-columns: 1fr; }
+    }
+
+    /* Card */
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 4px 14px #00000040;
+    }
+
+    /* Pannello Controlli */
+    .controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .buttons-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    button {
+      background: #334155;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 16px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    button:hover:not(:disabled) { background: #475569; transform: translateY(-1px); }
+    button:active:not(:disabled) { transform: translateY(0); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.btn-primary { background: #2563eb; }
+    button.btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+    .speed-select {
+      background: #334155;
+      color: white;
+      border: 1px solid var(--card-border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    .timeline-slider {
+      width: 100%;
+      height: 8px;
+      border-radius: 4px;
+      background: #334155;
+      outline: none;
+      cursor: pointer;
+      accent-color: #38bdf8;
+    }
+    .step-info {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    /* Griglia Battaglia */
+    .grid-wrapper {
+      display: inline-block;
+      overflow: auto;
+      padding: 6px;
+      border-radius: 14px;
+      background: #090d16;
+    }
+    .grid {
+      display: grid;
+      gap: 3px;
+      user-select: none;
+    }
+    .tile {
+      width: 62px;
+      height: 62px;
+      position: relative;
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .tile-coord {
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      font-size: 8px;
+      color: rgba(255, 255, 255, 0.4);
+      font-family: monospace;
+    }
+    .tile-terrain-icon {
+      position: absolute;
+      bottom: 2px;
+      right: 3px;
+      font-size: 10px;
+      opacity: 0.6;
+    }
+
+    /* Colori Terreno */
+    .terrain-None { background: #1e293b; }
+    .terrain-River { background: #0369a1; }
+    .terrain-Village { background: #92400e; }
+    .terrain-Forest { background: #166534; }
+    .terrain-Fort { background: #475569; }
+    .terrain-Cliff { background: #334155; color: #64748b; }
+
+    /* Evidenziazioni */
+    .tile.is-reachable {
+      background: #0284c755 !important;
+      border: 1.5px solid #38bdf8;
+      box-shadow: inset 0 0 10px #38bdf844;
+    }
+    .tile.is-actor-pos {
+      outline: 3px solid #fbbf24;
+      outline-offset: -3px;
+      box-shadow: 0 0 14px #fbbf2488;
+      z-index: 2;
+    }
+    .tile.is-target-pos {
+      outline: 3px solid #ef4444;
+      outline-offset: -3px;
+      box-shadow: 0 0 14px #ef444488;
+      z-index: 2;
+    }
+    .tile.is-dest-pos {
+      outline: 2px dashed #a855f7;
+      outline-offset: -3px;
+    }
+
+    /* Unità Grafica */
+    .unit-token {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+      justify-content: center;
+      position: relative;
+      z-index: 1;
+    }
+    .unit-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      color: white;
+      border: 2px solid white;
+      box-shadow: 0 2px 6px #00000088;
+      position: relative;
+    }
+    .unit-ally .unit-circle { background: linear-gradient(135deg, #0284c7, #0369a1); border-color: #7dd3fc; }
+    .unit-enemy .unit-circle { background: linear-gradient(135deg, #dc2626, #991b1b); border-color: #fca5a5; }
+    .unit-actor .unit-circle {
+      transform: scale(1.1);
+      box-shadow: 0 0 12px #facc15;
+      border-color: #facc15;
+    }
+    .hp-bar-wrap {
+      width: 44px;
+      height: 5px;
+      background: #0f172a;
+      border-radius: 3px;
+      margin-top: 3px;
+      overflow: hidden;
+      border: 1px solid #00000066;
+    }
+    .hp-bar-fill {
+      height: 100%;
+      background: #22c55e;
+      transition: width 0.3s ease;
+    }
+    .hp-bar-fill.mid { background: #eab308; }
+    .hp-bar-fill.low { background: #ef4444; }
+    .unit-subtext {
+      font-size: 8px;
+      font-weight: 700;
+      margin-top: 1px;
+      color: #e2e8f0;
+      text-shadow: 0 1px 2px black;
+    }
+
+    /* Floating numbers */
+    .combat-bubble {
+      position: absolute;
+      top: -10px;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 2px 5px;
+      border-radius: 4px;
+      animation: floatUp 0.6s ease-out;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .combat-bubble.dmg { background: #dc2626; color: white; }
+    .combat-bubble.heal { background: #16a34a; color: white; }
+    @keyframes floatUp {
+      from { transform: translateY(6px); opacity: 0; }
+      to { transform: translateY(-4px); opacity: 1; }
+    }
+
+    /* Sidebar info */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .action-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+    }
+    .action-header h2 { font-size: 1.15rem; font-weight: 700; }
+    .action-summary-box {
+      font-size: 0.95rem;
+      line-height: 1.5;
+      background: #0f172a;
+      border-radius: 10px;
+      padding: 12px;
+      border-left: 4px solid #38bdf8;
+      margin-bottom: 12px;
+    }
+    .breakdown-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin-top: 10px;
+    }
+    .breakdown-table th, .breakdown-table td {
+      padding: 6px 8px;
+      text-align: left;
+      border-bottom: 1px solid #334155;
+    }
+    .breakdown-table th { color: var(--text-muted); font-size: 0.8rem; }
+    .breakdown-table tr.chosen {
+      background: #0284c733;
+      font-weight: 700;
+    }
+
+    /* Roster table */
+    .roster-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    .roster-table th, .roster-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #334155;
+    }
+    .roster-table th { color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; }
+    .unit-dead-row { opacity: 0.35; text-decoration: line-through; }
+
+    /* History Log */
+    .history-log {
+      max-height: 200px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.82rem;
+      padding-right: 4px;
+    }
+    .log-item {
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: #0f172a;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .log-item:hover { background: #334155; }
+    .log-item.active {
+      background: #0369a1;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>⚔️ Fire Emblem IA <span>— Visualizzatore di Battaglia</span></h1>
+    <div style="display: flex; gap: 10px; align-items: center;">
+      <span class="badge">Griglia: 12x12 | Mappa: 3</span>
+      <span class="badge">Seed: 76</span>
+      <span class="badge badge-ally">Esito: ALLY</span>
+    </div>
+  </header>
+
+  <div class="battle-container">
+
+    <!-- Sezione Sinistra: Griglia e Controlli -->
+    <div style="display: flex; flex-direction: column;">
+      
+      <div class="card controls-panel">
+        <div class="buttons-row">
+          <button id="btnFirst" title="Inizio">|&lt;&lt;</button>
+          <button id="btnPrev" title="Passo Precedente">&lt; Prec</button>
+          <button id="btnPlay" class="btn-primary" title="Avvia/Ferma">▶ Riproduci</button>
+          <button id="btnNext" title="Passo Successivo">Succ &gt;</button>
+          <button id="btnLast" title="Fine">&gt;&gt;|</button>
+          
+          <div style="margin-left: auto; display: flex; align-items: center; gap: 8px;">
+            <label for="speedSelect" style="font-size: 0.85rem; color: var(--text-muted);">Velocità:</label>
+            <select id="speedSelect" class="speed-select">
+              <option value="1500">0.5x</option>
+              <option value="800" selected>1.0x</option>
+              <option value="400">2.0x</option>
+              <option value="150">4.0x</option>
+            </select>
+          </div>
+        </div>
+
+        <input type="range" id="timelineSlider" class="timeline-slider" min="0" max="37" value="0">
+        
+        <div class="step-info">
+          <span id="stepCounter">Passo 0 / 37</span>
+          <span id="turnPhaseText">Schieramento iniziale</span>
+        </div>
+      </div>
+
+      <div class="card" style="display: flex; justify-content: center; align-items: center;">
+        <div class="grid-wrapper">
+          <div id="gridElement" class="grid" style="--rows: 12; --cols: 12; grid-template-columns: repeat(12, 62px);"></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Sezione Destra: Scheda Azione, Registro e Roster -->
+    <div class="sidebar">
+
+      <!-- Dettaglio Passo Corrente -->
+      <div class="card">
+        <div class="action-header">
+          <h2 id="actionTitle">Azione Corrente</h2>
+          <span id="actionTypeBadge" class="badge">SETUP</span>
+        </div>
+        <div id="actionSummaryText" class="action-summary-box">
+          Inizio battaglia: le unità sono pronte sulle posizioni di partenza.
+        </div>
+        <div id="decisionDetailsBox" style="display: none;">
+          <h3 style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 4px;">Valutazione Decisionale</h3>
+          <div id="decisionContent"></div>
+        </div>
+      </div>
+
+      <!-- Registro Eventi -->
+      <div class="card">
+        <h3 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 10px;">Registro degli Eventi</h3>
+        <div id="historyLog" class="history-log"></div>
+      </div>
+
+      <!-- Roster Squadre -->
+      <div class="card">
+        <h3 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 10px;">Stato Unità</h3>
+        <table class="roster-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Classe</th>
+              <th>Pos</th>
+              <th>HP</th>
+              <th>Item</th>
+            </tr>
+          </thead>
+          <tbody id="rosterTableBody"></tbody>
+        </table>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    const battleData = {"grid_size": 12, "map_id": 3, "seed": 76, "max_turns": 30, "total_steps": 37, "total_turns": 5, "winner": "ally", "terrain": [["Fort", "Fort", "None", "Cliff", "None", "Fort", "Fort", "Fort", "Fort", "None", "None", "None"], ["Fort", "Fort", "None", "Cliff", "None", "Forest", "Fort", "Fort", "None", "None", "None", "None"], ["Fort", "Forest", "None", "None", "None", "None", "None", "None", "None", "None", "None", "None"], ["None", "None", "None", "None", "None", "None", "River", "None", "Village", "None", "None", "None"], ["None", "None", "Cliff", "None", "None", "River", "River", "None", "None", "None", "None", "None"], ["Cliff", "Cliff", "Cliff", "None", "River", "River", "River", "River", "River", "None", "Cliff", "Cliff"], ["Cliff", "None", "None", "None", "None", "None", "River", "River", "None", "None", "Cliff", "None"], ["None", "None", "None", "Village", "None", "None", "None", "None", "None", "None", "None", "None"], ["None", "None", "None", "None", "None", "Fort", "None", "None", "Cliff", "None", "None", "Fort"], ["None", "None", "None", "None", "Fort", "Fort", "Forest", "None", "Cliff", "None", "Forest", "Fort"], ["None", "None", "None", "None", "Fort", "Fort", "None", "None", "Cliff", "None", "Fort", "Fort"], ["None", "None", "None", "None", "Fort", "Fort", "None", "Cliff", "Cliff", "Cliff", "Fort", "Fort"]], "steps": [{"step_num": 0, "turn": 0, "phase": "init", "actor_id": null, "actor_job": null, "action_type": "setup", "start_pos": null, "dest_pos": null, "walkable": [], "target_id": null, "target_pos": null, "outcome": {}, "extra": {}, "log_text": "Inizio battaglia: unit\u00e0 schierate sulle caselle di partenza.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [1, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [0, 10], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 10], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 11], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [3, 11], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [9, 0], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 1], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [10, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 1, "turn": 1, "phase": "ally", "actor_id": 2, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [0, 10], "dest_pos": [1, 8], "walkable": [[0, 10], [0, 9], [0, 11], [1, 10], [0, 8], [1, 8], [2, 9], [2, 11], [3, 10]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 2, "action_type": "move_only", "from": [0, 10], "to": [1, 8], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [1, 8], "candidates": []}, "log_text": "Turno 1 (Alleati) | #2 Mage si sposta in (1, 8).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [1, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 10], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 11], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [3, 11], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [9, 0], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 1], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [10, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 2, "turn": 1, "phase": "ally", "actor_id": 3, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [2, 10], "dest_pos": [2, 7], "walkable": [[2, 10], [1, 10], [2, 9], [2, 11], [3, 10], [0, 10], [2, 8], [3, 9], [4, 10], [0, 9], [0, 11], [2, 7], [3, 8], [4, 9], [4, 11]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 3, "action_type": "move_only", "from": [2, 10], "to": [2, 7], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [2, 7], "candidates": []}, "log_text": "Turno 1 (Alleati) | #3 Mage si sposta in (2, 7).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [1, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 11], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [3, 11], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [9, 0], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 1], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [10, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 3, "turn": 1, "phase": "ally", "actor_id": 4, "actor_job": "Knight", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [1, 11], "dest_pos": [1, 10], "walkable": [[1, 11], [0, 11], [1, 10], [2, 11], [0, 10], [2, 10]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 4, "action_type": "move_only", "from": [1, 11], "to": [1, 10], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [1, 10], "candidates": []}, "log_text": "Turno 1 (Alleati) | #4 Knight si sposta in (1, 10).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [1, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [3, 11], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [9, 0], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 1], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [10, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 4, "turn": 1, "phase": "ally", "actor_id": 1, "actor_job": "Cavalier", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [1, 9], "dest_pos": [2, 5], "walkable": [[1, 9], [0, 9], [2, 9], [0, 10], [1, 11], [2, 8], [2, 10], [3, 9], [0, 8], [0, 11], [1, 7], [2, 11], [3, 8], [3, 10], [4, 9], [2, 6], [3, 7], [4, 8], [4, 10], [5, 9], [0, 7], [1, 6], [2, 5], [4, 7], [4, 11], [6, 9]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 1, "action_type": "move_only", "from": [1, 9], "to": [2, 5], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [2, 5], "candidates": []}, "log_text": "Turno 1 (Alleati) | #1 Cavalier si sposta in (2, 5).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [3, 11], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [9, 0], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 1], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [10, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 5, "turn": 1, "phase": "ally", "actor_id": 5, "actor_job": "Cavalier", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [3, 11], "dest_pos": [6, 9], "walkable": [[3, 11], [2, 11], [3, 10], [4, 11], [1, 11], [2, 10], [3, 9], [4, 10], [0, 11], [2, 9], [3, 8], [4, 9], [0, 10], [1, 9], [2, 8], [3, 7], [4, 8], [5, 9], [0, 9], [4, 7], [6, 9]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 5, "action_type": "move_only", "from": [3, 11], "to": [6, 9], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [6, 9], "candidates": []}, "log_text": "Turno 1 (Alleati) | #5 Cavalier si sposta in (6, 9).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [9, 0], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 1], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [10, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 6, "turn": 1, "phase": "enemy", "actor_id": 101, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [8, 1], "dest_pos": [6, 2], "walkable": [[8, 1], [7, 1], [8, 0], [8, 2], [9, 1], [6, 1], [7, 0], [7, 2], [8, 3], [6, 2], [7, 3], [8, 4], [9, 3], [10, 0], [10, 2], [11, 1]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 101, "action_type": "move_only", "from": [8, 1], "to": [6, 2], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [6, 2], "candidates": []}, "log_text": "Turno 1 (Nemici) | #101 Mage si sposta in (6, 2).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [9, 0], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [10, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 7, "turn": 1, "phase": "enemy", "actor_id": 102, "actor_job": "Knight", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [10, 1], "dest_pos": [8, 1], "walkable": [[10, 1], [9, 1], [10, 0], [10, 2], [11, 1], [8, 1], [10, 3], [11, 0]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 102, "action_type": "move_only", "from": [10, 1], "to": [8, 1], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [8, 1], "candidates": []}, "log_text": "Turno 1 (Nemici) | #102 Knight si sposta in (8, 1).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [9, 0], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 8, "turn": 1, "phase": "enemy", "actor_id": 100, "actor_job": "Barbarian", "actor_hp_before": 22, "actor_hp_after": 22, "start_pos": [9, 0], "dest_pos": [7, 1], "walkable": [[9, 0], [8, 0], [9, 1], [10, 0], [7, 0], [10, 1], [11, 0], [7, 1], [8, 2], [9, 3], [10, 2], [11, 1]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 100, "action_type": "move_only", "from": [9, 0], "to": [7, 1], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [7, 1], "candidates": []}, "log_text": "Turno 1 (Nemici) | #100 Barbarian si sposta in (7, 1).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [9, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 9, "turn": 1, "phase": "enemy", "actor_id": 103, "actor_job": "Cavalier", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [9, 2], "dest_pos": [5, 3], "walkable": [[9, 2], [8, 2], [9, 1], [9, 3], [10, 2], [7, 2], [8, 3], [9, 0], [10, 1], [10, 3], [7, 3], [8, 0], [8, 4], [9, 4], [10, 0], [11, 1], [11, 3], [6, 1], [6, 3], [7, 0], [7, 4], [10, 4], [11, 0], [5, 3], [6, 4], [7, 5], [8, 5], [9, 5], [11, 4]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 103, "action_type": "move_only", "from": [9, 2], "to": [5, 3], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [5, 3], "candidates": []}, "log_text": "Turno 1 (Nemici) | #103 Cavalier si sposta in (5, 3).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [11, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 10, "turn": 1, "phase": "enemy", "actor_id": 104, "actor_job": "Cavalier", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [11, 2], "dest_pos": [7, 2], "walkable": [[11, 2], [10, 2], [11, 1], [11, 3], [9, 2], [10, 1], [10, 3], [11, 0], [8, 2], [9, 1], [9, 3], [10, 0], [11, 4], [7, 2], [8, 3], [9, 0], [10, 4], [7, 3], [8, 0], [8, 4], [9, 4], [11, 5]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 104, "action_type": "move_only", "from": [11, 2], "to": [7, 2], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [7, 2], "candidates": []}, "log_text": "Turno 1 (Nemici) | #104 Cavalier si sposta in (7, 2).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [1, 8], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 11, "turn": 2, "phase": "ally", "actor_id": 2, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [1, 8], "dest_pos": [2, 6], "walkable": [[1, 8], [1, 9], [2, 8], [0, 8], [0, 9], [1, 7], [2, 9], [3, 8], [0, 10], [1, 11], [2, 6], [2, 10], [3, 7], [3, 9], [4, 8]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 2, "action_type": "move_only", "from": [1, 8], "to": [2, 6], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [2, 6], "candidates": []}, "log_text": "Turno 2 (Alleati) | #2 Mage si sposta in (2, 6).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 7], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 12, "turn": 2, "phase": "ally", "actor_id": 3, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [2, 7], "dest_pos": [2, 4], "walkable": [[2, 7], [2, 8], [3, 7], [1, 7], [1, 8], [2, 9], [3, 8], [4, 7], [1, 6], [1, 9], [2, 4], [2, 10], [3, 5], [3, 9], [4, 8]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 3, "action_type": "move_only", "from": [2, 7], "to": [2, 4], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [2, 4], "candidates": []}, "log_text": "Turno 2 (Alleati) | #3 Mage si sposta in (2, 4).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 10], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 13, "turn": 2, "phase": "ally", "actor_id": 4, "actor_job": "Knight", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [1, 10], "dest_pos": [1, 8], "walkable": [[1, 10], [0, 10], [1, 9], [1, 11], [2, 10], [0, 9], [0, 11], [1, 8], [2, 9], [2, 11], [3, 10]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 4, "action_type": "move_only", "from": [1, 10], "to": [1, 8], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [1, 8], "candidates": []}, "log_text": "Turno 2 (Alleati) | #4 Knight si sposta in (1, 8).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [2, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 14, "turn": 2, "phase": "ally", "actor_id": 1, "actor_job": "Cavalier", "actor_hp_before": 18, "actor_hp_after": 11, "start_pos": [2, 5], "dest_pos": [4, 3], "walkable": [[2, 5], [3, 5], [1, 4], [1, 5], [2, 3], [2, 7], [3, 4], [0, 4], [1, 6], [2, 2], [2, 8], [3, 3], [3, 7], [4, 4], [0, 5], [1, 2], [1, 7], [2, 9], [3, 2], [3, 8], [4, 3], [4, 7], [0, 2], [0, 6], [1, 9], [2, 1], [2, 10], [3, 1], [3, 9], [4, 8]], "action_type": "attack", "target_id": 103, "target_pos": [5, 3], "target_hp_before": 18, "target_hp_after": 11, "outcome": {"unit_id": 1, "action_type": "attack", "from": [2, 5], "to": [4, 3], "healed": 0, "damage_dealt": 7, "damage_received": 7, "target_id": 103}, "extra": {"reason": "single_enemy_in_range", "approach_tile": null, "candidates": []}, "log_text": "Turno 2 (Alleati) | #1 Cavalier in (4, 3) attacca #103 Cavalier: infligge 7 dmg, subisce 7 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 11, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [6, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 11, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 15, "turn": 2, "phase": "ally", "actor_id": 5, "actor_job": "Cavalier", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [6, 9], "dest_pos": [7, 5], "walkable": [[6, 9], [5, 9], [6, 8], [7, 9], [4, 9], [7, 8], [7, 10], [8, 9], [3, 9], [4, 8], [4, 10], [7, 7], [7, 11], [8, 10], [9, 9], [2, 9], [3, 8], [3, 10], [4, 7], [4, 11], [6, 11], [7, 6], [8, 7], [10, 9], [1, 9], [2, 8], [2, 10], [3, 7], [3, 11], [7, 5], [8, 6], [8, 11], [9, 7], [9, 10]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 5, "action_type": "move_only", "from": [6, 9], "to": [7, 5], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [7, 5], "candidates": []}, "log_text": "Turno 2 (Alleati) | #5 Cavalier si sposta in (7, 5).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 11, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 2], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 11, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 16, "turn": 2, "phase": "enemy", "actor_id": 101, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [6, 2], "dest_pos": [6, 3], "walkable": [[6, 2], [6, 1], [6, 3], [6, 4], [7, 3], [8, 2], [6, 5], [7, 0], [7, 4], [8, 3], [9, 2]], "action_type": "attack", "target_id": 1, "target_pos": [4, 3], "target_hp_before": 11, "target_hp_after": 0, "outcome": {"unit_id": 101, "action_type": "attack", "from": [6, 2], "to": [6, 3], "healed": 0, "damage_dealt": 11, "damage_received": 0, "target_id": 1, "target_defeated": true}, "extra": {"reason": "lethal_damage_dealable", "approach_tile": null, "candidates": []}, "log_text": "Turno 2 (Nemici) | #101 Mage in (6, 3) attacca #1 Cavalier: infligge 11 dmg, subisce 0 dmg. [COLPO LETALE]", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 11, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 17, "turn": 2, "phase": "enemy", "actor_id": 102, "actor_job": "Knight", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [8, 1], "dest_pos": [8, 1], "walkable": [[8, 1], [8, 0], [8, 2], [9, 1], [6, 1], [7, 0], [8, 3], [9, 0], [9, 2], [10, 1]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 102, "action_type": "move_only", "from": [8, 1], "to": [8, 1], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [8, 1], "candidates": []}, "log_text": "Turno 2 (Nemici) | #102 Knight mantiene la posizione (8, 1).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 1], "hp": 22, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 11, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 18, "turn": 2, "phase": "enemy", "actor_id": 100, "actor_job": "Barbarian", "actor_hp_before": 22, "actor_hp_after": 10, "start_pos": [7, 1], "dest_pos": [7, 4], "walkable": [[7, 1], [6, 1], [7, 0], [6, 2], [7, 3], [8, 0], [8, 2], [9, 1], [7, 4], [8, 3], [9, 0], [9, 2], [10, 1]], "action_type": "attack", "target_id": 5, "target_pos": [7, 5], "target_hp_before": 18, "target_hp_after": 18, "outcome": {"unit_id": 100, "action_type": "attack", "from": [7, 1], "to": [7, 4], "healed": 0, "damage_dealt": 0, "damage_received": 12, "target_id": 5}, "extra": {"reason": "single_enemy_in_range", "approach_tile": null, "candidates": []}, "log_text": "Turno 2 (Nemici) | #100 Barbarian in (7, 4) attacca #5 Cavalier: infligge 0 dmg, subisce 12 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 10, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 11, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 19, "turn": 2, "phase": "enemy", "actor_id": 103, "actor_job": "Cavalier", "actor_hp_before": 11, "actor_hp_after": 4, "start_pos": [5, 3], "dest_pos": [6, 5], "walkable": [[5, 3], [4, 3], [3, 3], [4, 4], [6, 2], [6, 4], [7, 3], [2, 3], [3, 2], [3, 4], [6, 1], [6, 5], [8, 3], [2, 2], [3, 1], [3, 5], [7, 1], [8, 2], [8, 4], [9, 3], [1, 2], [2, 5], [3, 0], [4, 1], [5, 4], [7, 0], [9, 2], [10, 3]], "action_type": "attack", "target_id": 5, "target_pos": [7, 5], "target_hp_before": 18, "target_hp_after": 11, "outcome": {"unit_id": 103, "action_type": "attack", "from": [5, 3], "to": [6, 5], "healed": 0, "damage_dealt": 7, "damage_received": 7, "target_id": 5}, "extra": {"reason": "weighted_gain_selection", "approach_tile": null, "candidates": [{"id": 5, "job": "Cavalier", "gain": 0, "damage_dealt": 7, "damage_received": 7, "percentage": 97.96, "can_kill": false}, {"id": 3, "job": "Mage", "gain": -2, "damage_dealt": 12, "damage_received": 14, "percentage": 1.79, "can_kill": false}, {"id": 2, "job": "Mage", "gain": -2, "damage_dealt": 12, "damage_received": 14, "percentage": 0.24, "can_kill": false}]}, "log_text": "Turno 2 (Nemici) | #103 Cavalier in (6, 5) attacca #5 Cavalier: infligge 7 dmg, subisce 7 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 11, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 10, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [6, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 2], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 20, "turn": 2, "phase": "enemy", "actor_id": 104, "actor_job": "Cavalier", "actor_hp_before": 18, "actor_hp_after": 13, "start_pos": [7, 2], "dest_pos": [8, 5], "walkable": [[7, 2], [6, 2], [7, 1], [7, 3], [8, 2], [6, 1], [7, 0], [8, 3], [9, 2], [5, 3], [6, 4], [8, 0], [8, 4], [9, 1], [9, 3], [10, 2], [4, 3], [9, 0], [10, 1], [10, 3], [11, 2], [3, 3], [4, 4], [8, 5], [9, 4], [10, 0], [11, 1], [11, 3]], "action_type": "attack", "target_id": 5, "target_pos": [7, 5], "target_hp_before": 11, "target_hp_after": 4, "outcome": {"unit_id": 104, "action_type": "attack", "from": [7, 2], "to": [8, 5], "healed": 0, "damage_dealt": 7, "damage_received": 5, "target_id": 5}, "extra": {"reason": "single_enemy_in_range", "approach_tile": null, "candidates": []}, "log_text": "Turno 2 (Nemici) | #104 Cavalier in (8, 5) attacca #5 Cavalier: infligge 7 dmg, subisce 5 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 6], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 10, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [6, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [8, 5], "hp": 13, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 21, "turn": 3, "phase": "ally", "actor_id": 2, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [2, 6], "dest_pos": [2, 3], "walkable": [[2, 6], [2, 5], [2, 7], [1, 6], [2, 8], [3, 5], [3, 7], [1, 4], [1, 5], [1, 7], [2, 3], [2, 9], [3, 4], [3, 8], [4, 7]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 2, "action_type": "move_only", "from": [2, 6], "to": [2, 3], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [2, 3], "candidates": []}, "log_text": "Turno 3 (Alleati) | #2 Mage si sposta in (2, 3).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 4], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 10, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [6, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [8, 5], "hp": 13, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 22, "turn": 3, "phase": "ally", "actor_id": 3, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [2, 4], "dest_pos": [4, 3], "walkable": [[2, 4], [1, 4], [2, 5], [3, 4], [0, 4], [2, 2], [2, 6], [3, 3], [3, 5], [4, 4], [1, 2], [1, 5], [2, 7], [3, 2], [4, 3]], "action_type": "attack", "target_id": 101, "target_pos": [6, 3], "target_hp_before": 16, "target_hp_after": 5, "outcome": {"unit_id": 3, "action_type": "attack", "from": [2, 4], "to": [4, 3], "healed": 0, "damage_dealt": 11, "damage_received": 0, "target_id": 101}, "extra": {"reason": "single_enemy_in_range", "approach_tile": null, "candidates": []}, "log_text": "Turno 3 (Alleati) | #3 Mage in (4, 3) attacca #101 Mage: infligge 11 dmg, subisce 0 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [1, 8], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 10, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [6, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [8, 5], "hp": 13, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 23, "turn": 3, "phase": "ally", "actor_id": 4, "actor_job": "Knight", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [1, 8], "dest_pos": [2, 7], "walkable": [[1, 8], [1, 9], [2, 8], [0, 8], [0, 9], [1, 7], [1, 10], [2, 7], [2, 9], [3, 8]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 4, "action_type": "move_only", "from": [1, 8], "to": [2, 7], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [2, 7], "candidates": []}, "log_text": "Turno 3 (Alleati) | #4 Knight si sposta in (2, 7).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 7], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 10, "max_hp": 22, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [6, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [8, 5], "hp": 13, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 24, "turn": 3, "phase": "ally", "actor_id": 5, "actor_job": "Cavalier", "actor_hp_before": 4, "actor_hp_after": 4, "start_pos": [7, 5], "dest_pos": [7, 5], "walkable": [[7, 5], [7, 6], [7, 7], [8, 6], [7, 8], [8, 7], [6, 8], [7, 9], [9, 6], [9, 7], [6, 9], [7, 10], [8, 9], [10, 6], [10, 7]], "action_type": "attack", "target_id": 100, "target_pos": [7, 4], "target_hp_before": 10, "target_hp_after": 0, "outcome": {"unit_id": 5, "action_type": "attack", "from": [7, 5], "to": [7, 5], "healed": 0, "damage_dealt": 10, "damage_received": 0, "target_id": 100, "target_defeated": true}, "extra": {"reason": "lethal_damage_dealable", "approach_tile": null, "candidates": []}, "log_text": "Turno 3 (Alleati) | #5 Cavalier in (7, 5) attacca #100 Barbarian: infligge 10 dmg, subisce 0 dmg. [COLPO LETALE]", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 7], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [6, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [8, 5], "hp": 13, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 25, "turn": 3, "phase": "enemy", "actor_id": 101, "actor_job": "Mage", "actor_hp_before": 5, "actor_hp_after": 5, "start_pos": [6, 3], "dest_pos": [8, 4], "walkable": [[6, 3], [5, 3], [6, 2], [6, 4], [7, 3], [6, 1], [7, 2], [7, 4], [8, 3], [7, 1], [8, 2], [8, 4], [9, 3]], "action_type": "attack", "target_id": 5, "target_pos": [7, 5], "target_hp_before": 4, "target_hp_after": 0, "outcome": {"unit_id": 101, "action_type": "attack", "from": [6, 3], "to": [8, 4], "healed": 0, "damage_dealt": 4, "damage_received": 0, "target_id": 5, "target_defeated": true}, "extra": {"reason": "lethal_damage_dealable", "approach_tile": null, "candidates": []}, "log_text": "Turno 3 (Nemici) | #101 Mage in (8, 4) attacca #5 Cavalier: infligge 4 dmg, subisce 0 dmg. [COLPO LETALE]", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 7], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 4], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [8, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [6, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [8, 5], "hp": 13, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 26, "turn": 3, "phase": "enemy", "actor_id": 102, "actor_job": "Knight", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [8, 1], "dest_pos": [6, 1], "walkable": [[8, 1], [7, 1], [8, 0], [8, 2], [9, 1], [6, 1], [7, 0], [7, 2], [8, 3], [9, 0], [9, 2], [10, 1]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 102, "action_type": "move_only", "from": [8, 1], "to": [6, 1], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [6, 1], "candidates": []}, "log_text": "Turno 3 (Nemici) | #102 Knight si sposta in (6, 1).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 7], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 4], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [6, 5], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [8, 5], "hp": 13, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 27, "turn": 3, "phase": "enemy", "actor_id": 103, "actor_job": "Cavalier", "actor_hp_before": 4, "actor_hp_after": 14, "start_pos": [6, 5], "dest_pos": [7, 9], "walkable": [[6, 5], [6, 4], [7, 5], [6, 3], [7, 4], [7, 6], [5, 3], [6, 2], [7, 3], [7, 7], [8, 6], [7, 2], [7, 8], [8, 3], [8, 7], [5, 5], [6, 6], [6, 8], [7, 1], [7, 9], [8, 2], [9, 3], [9, 4], [9, 5], [9, 6], [9, 7]], "action_type": "heal_item", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 103, "action_type": "heal_item", "from": [6, 5], "to": [7, 9], "healed": 10, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": "emergency_heal_below_25_percent", "approach_tile": null, "candidates": []}, "log_text": "Turno 3 (Nemici) | #103 Cavalier usa un Unguento curativo (+10 HP, rimanenti: 0).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 7], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 4], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 9], "hp": 14, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [8, 5], "hp": 13, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 28, "turn": 3, "phase": "enemy", "actor_id": 104, "actor_job": "Cavalier", "actor_hp_before": 16, "actor_hp_after": 2, "start_pos": [8, 5], "dest_pos": [5, 3], "walkable": [[8, 5], [7, 5], [8, 6], [6, 5], [7, 4], [7, 6], [8, 3], [8, 7], [9, 5], [6, 4], [7, 3], [7, 7], [8, 2], [9, 3], [9, 4], [9, 6], [9, 7], [6, 3], [7, 2], [7, 8], [8, 1], [9, 2], [10, 3], [10, 5], [10, 6], [10, 7], [5, 3], [6, 2], [6, 8], [7, 1], [8, 0], [9, 1], [10, 2], [10, 4], [11, 3], [11, 6]], "action_type": "attack", "target_id": 3, "target_pos": [4, 3], "target_hp_before": 16, "target_hp_after": 4, "outcome": {"unit_id": 104, "action_type": "attack", "from": [8, 5], "to": [5, 3], "healed": 0, "damage_dealt": 12, "damage_received": 14, "target_id": 3}, "extra": {"reason": "single_enemy_in_range", "approach_tile": null, "candidates": []}, "log_text": "Turno 3 (Nemici) | #104 Cavalier in (5, 3) attacca #3 Mage: infligge 12 dmg, subisce 14 dmg. Cura del terreno prima dell'azione: +3 HP.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [2, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 7], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 4], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 9], "hp": 14, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 2, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 29, "turn": 4, "phase": "ally", "actor_id": 2, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [2, 3], "dest_pos": [3, 3], "walkable": [[2, 3], [2, 2], [2, 4], [3, 3], [1, 2], [1, 4], [2, 5], [3, 2], [3, 4], [0, 2], [0, 4], [2, 1], [2, 6], [3, 1], [3, 5], [4, 4]], "action_type": "attack", "target_id": 104, "target_pos": [5, 3], "target_hp_before": 2, "target_hp_after": 2, "outcome": {"unit_id": 2, "action_type": "attack", "from": [2, 3], "to": [3, 3], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": 104}, "extra": {"reason": "lethal_damage_dealable", "approach_tile": null, "candidates": []}, "log_text": "Turno 4 (Alleati) | #2 Mage in (3, 3) attacca #104 Cavalier: infligge 0 dmg, subisce 0 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [3, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 7], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 4], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 9], "hp": 14, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 2, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 30, "turn": 4, "phase": "ally", "actor_id": 3, "actor_job": "Mage", "actor_hp_before": 4, "actor_hp_after": 4, "start_pos": [4, 3], "dest_pos": [4, 3], "walkable": [[4, 3], [4, 4], [2, 3], [3, 2], [3, 4], [2, 2], [2, 4], [3, 1], [3, 5]], "action_type": "attack", "target_id": 104, "target_pos": [5, 3], "target_hp_before": 2, "target_hp_after": 0, "outcome": {"unit_id": 3, "action_type": "attack", "from": [4, 3], "to": [4, 3], "healed": 0, "damage_dealt": 2, "damage_received": 0, "target_id": 104, "target_defeated": true}, "extra": {"reason": "lethal_damage_dealable", "approach_tile": null, "candidates": []}, "log_text": "Turno 4 (Alleati) | #3 Mage in (4, 3) attacca #104 Cavalier: infligge 2 dmg, subisce 0 dmg. [COLPO LETALE]", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [3, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 7], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 4], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 9], "hp": 14, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 31, "turn": 4, "phase": "ally", "actor_id": 4, "actor_job": "Knight", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [2, 7], "dest_pos": [2, 9], "walkable": [[2, 7], [2, 6], [2, 8], [3, 7], [1, 7], [1, 8], [2, 5], [2, 9], [3, 8], [4, 7]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 4, "action_type": "move_only", "from": [2, 7], "to": [2, 9], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [2, 9], "candidates": []}, "log_text": "Turno 4 (Alleati) | #4 Knight si sposta in (2, 9).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [3, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [8, 4], "hp": 5, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 9], "hp": 14, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 32, "turn": 4, "phase": "enemy", "actor_id": 101, "actor_job": "Mage", "actor_hp_before": 5, "actor_hp_after": 0, "start_pos": [8, 4], "dest_pos": [6, 3], "walkable": [[8, 4], [7, 4], [8, 3], [6, 4], [7, 3], [7, 5], [8, 2], [8, 5], [9, 3], [9, 4], [6, 3], [6, 5], [7, 2], [7, 6], [8, 1], [8, 6], [9, 2], [10, 3]], "action_type": "attack", "target_id": 3, "target_pos": [4, 3], "target_hp_before": 4, "target_hp_after": 4, "outcome": {"unit_id": 101, "action_type": "attack", "from": [8, 4], "to": [6, 3], "healed": 0, "damage_dealt": 0, "damage_received": 5, "target_id": 3, "actor_defeated": true}, "extra": {"reason": "lethal_damage_dealable", "approach_tile": null, "candidates": []}, "log_text": "Turno 4 (Nemici) | #101 Mage in (6, 3) attacca #3 Mage: infligge 0 dmg, subisce 5 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [3, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 0, "max_hp": 16, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 1], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 9], "hp": 14, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 33, "turn": 4, "phase": "enemy", "actor_id": 102, "actor_job": "Knight", "actor_hp_before": 18, "actor_hp_after": 18, "start_pos": [6, 1], "dest_pos": [6, 3], "walkable": [[6, 1], [6, 2], [7, 1], [6, 3], [7, 0], [7, 2], [8, 1]], "action_type": "move_only", "target_id": null, "target_pos": null, "target_hp_before": null, "target_hp_after": null, "outcome": {"unit_id": 102, "action_type": "move_only", "from": [6, 1], "to": [6, 3], "healed": 0, "damage_dealt": 0, "damage_received": 0, "target_id": null}, "extra": {"reason": null, "approach_tile": [6, 3], "candidates": []}, "log_text": "Turno 4 (Nemici) | #102 Knight si sposta in (6, 3).", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [3, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 9], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 0, "max_hp": 16, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 3], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [7, 9], "hp": 14, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 34, "turn": 4, "phase": "enemy", "actor_id": 103, "actor_job": "Cavalier", "actor_hp_before": 14, "actor_hp_after": 3, "start_pos": [7, 9], "dest_pos": [3, 9], "walkable": [[7, 9], [6, 9], [7, 8], [7, 10], [8, 9], [5, 9], [6, 8], [7, 7], [7, 11], [8, 10], [9, 9], [4, 9], [6, 11], [7, 6], [8, 7], [10, 9], [3, 9], [4, 8], [4, 10], [7, 5], [8, 6], [8, 11], [9, 7], [9, 10], [3, 8], [3, 10], [4, 7], [4, 11], [6, 5], [7, 4], [10, 7], [10, 10]], "action_type": "attack", "target_id": 4, "target_pos": [2, 9], "target_hp_before": 18, "target_hp_after": 16, "outcome": {"unit_id": 103, "action_type": "attack", "from": [7, 9], "to": [3, 9], "healed": 0, "damage_dealt": 2, "damage_received": 11, "target_id": 4}, "extra": {"reason": "single_enemy_in_range", "approach_tile": null, "candidates": []}, "log_text": "Turno 4 (Nemici) | #103 Cavalier in (3, 9) attacca #4 Knight: infligge 2 dmg, subisce 11 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [3, 3], "hp": 16, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 9], "hp": 16, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 0, "max_hp": 16, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 3], "hp": 18, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [3, 9], "hp": 3, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 35, "turn": 5, "phase": "ally", "actor_id": 2, "actor_job": "Mage", "actor_hp_before": 16, "actor_hp_after": 1, "start_pos": [3, 3], "dest_pos": [5, 3], "walkable": [[3, 3], [2, 3], [3, 2], [3, 4], [2, 2], [2, 4], [3, 1], [3, 5], [4, 4], [5, 3], [1, 2], [1, 4], [2, 5], [3, 0], [4, 1]], "action_type": "attack", "target_id": 102, "target_pos": [6, 3], "target_hp_before": 18, "target_hp_after": 4, "outcome": {"unit_id": 2, "action_type": "attack", "from": [3, 3], "to": [5, 3], "healed": 0, "damage_dealt": 14, "damage_received": 15, "target_id": 102}, "extra": {"reason": "single_enemy_in_range", "approach_tile": null, "candidates": []}, "log_text": "Turno 5 (Alleati) | #2 Mage in (5, 3) attacca #102 Knight: infligge 14 dmg, subisce 15 dmg.", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [5, 3], "hp": 1, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 9], "hp": 16, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 0, "max_hp": 16, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 3], "hp": 4, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [3, 9], "hp": 3, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 36, "turn": 5, "phase": "ally", "actor_id": 3, "actor_job": "Mage", "actor_hp_before": 4, "actor_hp_after": 4, "start_pos": [4, 3], "dest_pos": [4, 3], "walkable": [[4, 3], [3, 3], [4, 4], [2, 3], [3, 2], [3, 4], [2, 2], [2, 4], [3, 1], [3, 5]], "action_type": "attack", "target_id": 102, "target_pos": [6, 3], "target_hp_before": 4, "target_hp_after": 0, "outcome": {"unit_id": 3, "action_type": "attack", "from": [4, 3], "to": [4, 3], "healed": 0, "damage_dealt": 4, "damage_received": 0, "target_id": 102, "target_defeated": true}, "extra": {"reason": "lethal_damage_dealable", "approach_tile": null, "candidates": []}, "log_text": "Turno 5 (Alleati) | #3 Mage in (4, 3) attacca #102 Knight: infligge 4 dmg, subisce 0 dmg. [COLPO LETALE]", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [5, 3], "hp": 1, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [2, 9], "hp": 16, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 0, "max_hp": 16, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [3, 9], "hp": 3, "max_hp": 18, "alive": true, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": false, "winner": null}, {"step_num": 37, "turn": 5, "phase": "ally", "actor_id": 4, "actor_job": "Knight", "actor_hp_before": 16, "actor_hp_after": 16, "start_pos": [2, 9], "dest_pos": [3, 8], "walkable": [[2, 9], [1, 9], [2, 8], [2, 10], [0, 9], [1, 8], [1, 10], [2, 7], [2, 11], [3, 8], [3, 10]], "action_type": "attack", "target_id": 103, "target_pos": [3, 9], "target_hp_before": 3, "target_hp_after": 0, "outcome": {"unit_id": 4, "action_type": "attack", "from": [2, 9], "to": [3, 8], "healed": 0, "damage_dealt": 3, "damage_received": 0, "target_id": 103, "target_defeated": true}, "extra": {"reason": "lethal_damage_dealable", "approach_tile": null, "candidates": []}, "log_text": "Turno 5 (Alleati) | #4 Knight in (3, 8) attacca #103 Cavalier: infligge 3 dmg, subisce 0 dmg. [COLPO LETALE]", "units": [{"id": 1, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [4, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 2, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [5, 3], "hp": 1, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 3, "team": "ally", "job": "Mage", "weapon": "Tome", "pos": [4, 3], "hp": 4, "max_hp": 16, "alive": true, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 4, "team": "ally", "job": "Knight", "weapon": "Spear", "pos": [3, 8], "hp": 16, "max_hp": 18, "alive": true, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 5, "team": "ally", "job": "Cavalier", "weapon": "Sword", "pos": [7, 5], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}, {"id": 100, "team": "enemy", "job": "Barbarian", "weapon": "Axe", "pos": [7, 4], "hp": 0, "max_hp": 22, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 1]}, {"id": 101, "team": "enemy", "job": "Mage", "weapon": "Tome", "pos": [6, 3], "hp": 0, "max_hp": 16, "alive": false, "heal_uses": 1, "mov": 3, "range": [1, 2]}, {"id": 102, "team": "enemy", "job": "Knight", "weapon": "Spear", "pos": [6, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 2, "range": [1, 1]}, {"id": 103, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [3, 9], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 0, "mov": 5, "range": [1, 1]}, {"id": 104, "team": "enemy", "job": "Cavalier", "weapon": "Sword", "pos": [5, 3], "hp": 0, "max_hp": 18, "alive": false, "heal_uses": 1, "mov": 5, "range": [1, 1]}], "battle_over": true, "winner": "ally"}]};
+    let currentStep = 0;
+    let isPlaying = false;
+    let playTimer = null;
+
+    const terrainIcons = {
+      "None": "",
+      "River": "🌊",
+      "Village": "🏘️",
+      "Forest": "🌲",
+      "Fort": "🏰",
+      "Cliff": "⛰️"
+    };
+
+    // Inizializzazione Griglia
+    function initGrid() {
+      const gridEl = document.getElementById("gridElement");
+      gridEl.innerHTML = "";
+      const size = battleData.grid_size;
+
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const tile = document.createElement("div");
+          tile.id = `tile_${r}_${c}`;
+          tile.className = `tile terrain-${battleData.terrain[r][c]}`;
+          
+          const coord = document.createElement("span");
+          coord.className = "tile-coord";
+          coord.textContent = `${r},${c}`;
+          tile.appendChild(coord);
+
+          const icon = document.createElement("span");
+          icon.className = "tile-terrain-icon";
+          icon.textContent = terrainIcons[battleData.terrain[r][c]] || "";
+          tile.appendChild(icon);
+
+          const content = document.createElement("div");
+          content.id = `unit_slot_${r}_${c}`;
+          content.style.width = "100%";
+          content.style.height = "100%";
+          tile.appendChild(content);
+
+          gridEl.appendChild(tile);
+        }
+      }
+    }
+
+    // Inizializzazione Registro Eventi
+    function initHistoryLog() {
+      const logEl = document.getElementById("historyLog");
+      logEl.innerHTML = "";
+      battleData.steps.forEach((step, idx) => {
+        const item = document.createElement("div");
+        item.className = `log-item ${idx === 0 ? "active" : ""}`;
+        item.id = `log_item_${idx}`;
+        item.textContent = `[P${idx}] ${step.log_text}`;
+        item.onclick = () => renderStep(idx);
+        logEl.appendChild(item);
+      });
+    }
+
+    // Render del Passo
+    function renderStep(idx) {
+      if (idx < 0) idx = 0;
+      if (idx >= battleData.steps.length) idx = battleData.steps.length - 1;
+      currentStep = idx;
+
+      const step = battleData.steps[idx];
+
+      // Aggiorna controlli
+      document.getElementById("timelineSlider").value = idx;
+      document.getElementById("stepCounter").textContent = `Passo ${idx} / ${battleData.total_steps}`;
+      
+      const teamLabel = step.phase === "ally" ? "Fase Alleati" : (step.phase === "enemy" ? "Fase Nemici" : "Preparazione");
+      document.getElementById("turnPhaseText").textContent = `Turno ${step.turn} — ${teamLabel}`;
+
+      document.getElementById("btnPrev").disabled = (idx === 0);
+      document.getElementById("btnFirst").disabled = (idx === 0);
+      document.getElementById("btnNext").disabled = (idx === battleData.total_steps);
+      document.getElementById("btnLast").disabled = (idx === battleData.total_steps);
+
+      // Aggiorna Registro
+      document.querySelectorAll(".log-item").forEach(el => el.classList.remove("active"));
+      const activeLog = document.getElementById(`log_item_${idx}`);
+      if (activeLog) {
+        activeLog.classList.add("active");
+        activeLog.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+
+      // Reset evidenziazioni griglia
+      const size = battleData.grid_size;
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const tile = document.getElementById(`tile_${r}_${c}`);
+          tile.className = `tile terrain-${battleData.terrain[r][c]}`;
+          const slot = document.getElementById(`unit_slot_${r}_${c}`);
+          slot.innerHTML = "";
+        }
+      }
+
+      // Evidenzia caselle raggiungibili
+      if (step.walkable) {
+        step.walkable.forEach(([r, c]) => {
+          const t = document.getElementById(`tile_${r}_${c}`);
+          if (t) t.classList.add("is-reachable");
+        });
+      }
+
+      // Evidenzia destinazione
+      if (step.dest_pos) {
+        const [dr, dc] = step.dest_pos;
+        const dt = document.getElementById(`tile_${dr}_${dc}`);
+        if (dt) dt.classList.add("is-dest-pos");
+      }
+
+      // Evidenzia bersaglio
+      if (step.target_pos) {
+        const [tr, tc] = step.target_pos;
+        const tt = document.getElementById(`tile_${tr}_${tc}`);
+        if (tt) tt.classList.add("is-target-pos");
+      }
+
+      // Disegna Unità
+      step.units.forEach(u => {
+        const isActor = (u.id === step.actor_id);
+        const isTarget = (u.id === step.target_id);
+
+        // Se l'unità è morta, viene rimossa dalla mappa liberando la casella
+        if (!u.alive) {
+          // Se è stata appena sconfitta in questo passo, mostra la bolla K.O. sulla casella
+          if (isTarget && step.outcome && step.outcome.damage_dealt > 0) {
+            const [r, c] = u.pos;
+            const slot = document.getElementById(`unit_slot_${r}_${c}`);
+            if (slot) {
+              const bubble = document.createElement("div");
+              bubble.className = "combat-bubble dmg";
+              bubble.textContent = "💀 K.O.";
+              slot.appendChild(bubble);
+            }
+          }
+          return;
+        }
+
+        const [r, c] = u.pos;
+        const slot = document.getElementById(`unit_slot_${r}_${c}`);
+        if (!slot) return;
+
+        const token = document.createElement("div");
+        token.className = `unit-token unit-${u.team} ${isActor ? "unit-actor" : ""}`;
+
+        const hpPct = Math.max(0, Math.min(100, (u.hp / u.max_hp) * 100));
+        const hpClass = hpPct > 50 ? "" : (hpPct > 25 ? "mid" : "low");
+        const jobLetter = u.job.charAt(0);
+
+        token.innerHTML = `
+          <div class="unit-circle">${jobLetter}</div>
+          <div class="hp-bar-wrap">
+            <div class="hp-bar-fill ${hpClass}" style="width: ${hpPct}%;"></div>
+          </div>
+          <span class="unit-subtext">${u.hp}/${u.max_hp}</span>
+        `;
+
+        // Bolle di combattimento animate
+        if (isTarget && step.outcome) {
+          if (step.outcome.damage_dealt > 0) {
+            const bubble = document.createElement("div");
+            bubble.className = "combat-bubble dmg";
+            bubble.textContent = `-${step.outcome.damage_dealt}`;
+            token.appendChild(bubble);
+          } else if (step.outcome.healed > 0) {
+            const bubble = document.createElement("div");
+            bubble.className = "combat-bubble heal";
+            bubble.textContent = `+${step.outcome.healed} HP`;
+            token.appendChild(bubble);
+          }
+        }
+
+        if (isActor && step.outcome && step.outcome.damage_received > 0) {
+          const bubble = document.createElement("div");
+          bubble.className = "combat-bubble dmg";
+          bubble.textContent = `-${step.outcome.damage_received}`;
+          bubble.style.left = "4px";
+          token.appendChild(bubble);
+        }
+
+        slot.appendChild(token);
+      });
+
+      // Aggiorna Scheda Dettaglio Azione
+      document.getElementById("actionSummaryText").textContent = step.log_text;
+      const typeBadge = document.getElementById("actionTypeBadge");
+      typeBadge.textContent = (step.action_type || "WAIT").toUpperCase();
+      typeBadge.className = `badge ${step.action_type === 'attack' ? 'badge-enemy' : (step.action_type === 'heal_staff' || step.action_type === 'heal_item' ? 'badge-ally' : '')}`;
+
+      // Dettagli decisionali
+      const decisionBox = document.getElementById("decisionDetailsBox");
+      const decisionContent = document.getElementById("decisionContent");
+      if (step.extra && step.extra.candidates && step.extra.candidates.length > 0) {
+        decisionBox.style.display = "block";
+        let tableHtml = `<table class="breakdown-table">
+          <thead>
+            <tr><th>Nemico</th><th>Gain</th><th>Danno</th><th>Subito</th><th>Peso %</th></tr>
+          </thead><tbody>`;
+        step.extra.candidates.forEach(c => {
+          const isChosen = (c.id === step.target_id);
+          tableHtml += `<tr class="${isChosen ? 'chosen' : ''}">
+            <td>#${c.id} (${c.job})</td>
+            <td>${c.gain > 0 ? '+' + c.gain : c.gain}</td>
+            <td>${c.damage_dealt}</td>
+            <td>${c.damage_received}</td>
+            <td>${c.percentage}%</td>
+          </tr>`;
+        });
+        tableHtml += `</tbody></table>`;
+        decisionContent.innerHTML = tableHtml;
+      } else if (step.extra && step.extra.reason) {
+        decisionBox.style.display = "block";
+        decisionContent.innerHTML = `<p style="font-size:0.85rem; color:#bae6fd; margin-top:4px;">Motivazione: <strong>${step.extra.reason}</strong></p>`;
+      } else {
+        decisionBox.style.display = "none";
+      }
+
+      // Roster Table
+      const rosterBody = document.getElementById("rosterTableBody");
+      rosterBody.innerHTML = "";
+      step.units.forEach(u => {
+        const tr = document.createElement("tr");
+        if (!u.alive) tr.className = "unit-dead-row";
+        const teamColor = u.team === "ally" ? "var(--ally)" : "var(--enemy)";
+        tr.innerHTML = `
+          <td style="color:${teamColor}; font-weight:700;">#${u.id}</td>
+          <td>${u.job}</td>
+          <td>(${u.pos[0]}, ${u.pos[1]})</td>
+          <td>${u.hp}/${u.max_hp}</td>
+          <td>${u.heal_uses > 0 ? '🧪 Unguento' : '-'}</td>
+        `;
+        rosterBody.appendChild(tr);
+      });
+    }
+
+    // Controllo Riproduzione
+    function togglePlay() {
+      isPlaying = !isPlaying;
+      const btn = document.getElementById("btnPlay");
+      if (isPlaying) {
+        btn.textContent = "⏸ Pausa";
+        btn.style.background = "#eab308";
+        playTimer = setInterval(() => {
+          if (currentStep < battleData.total_steps) {
+            renderStep(currentStep + 1);
+          } else {
+            togglePlay();
+          }
+        }, parseInt(document.getElementById("speedSelect").value));
+      } else {
+        btn.textContent = "▶ Riproduci";
+        btn.style.background = "#2563eb";
+        clearInterval(playTimer);
+      }
+    }
+
+    // Event Listeners
+    document.getElementById("btnFirst").onclick = () => renderStep(0);
+    document.getElementById("btnPrev").onclick = () => renderStep(currentStep - 1);
+    document.getElementById("btnNext").onclick = () => renderStep(currentStep + 1);
+    document.getElementById("btnLast").onclick = () => renderStep(battleData.total_steps);
+    document.getElementById("btnPlay").onclick = togglePlay;
+
+    document.getElementById("timelineSlider").oninput = (e) => {
+      renderStep(parseInt(e.target.value));
+    };
+
+    document.getElementById("speedSelect").onchange = () => {
+      if (isPlaying) {
+        togglePlay();
+        togglePlay();
+      }
+    };
+
+    // Navigazione da tastiera
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") renderStep(currentStep - 1);
+      else if (e.key === "ArrowRight") renderStep(currentStep + 1);
+      else if (e.key === " ") {
+        e.preventDefault();
+        togglePlay();
+      }
+    });
+
+    // Avvio iniziale
+    initGrid();
+    initHistoryLog();
+    renderStep(0);
+  </script>
+</body>
+</html>

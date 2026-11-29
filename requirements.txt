@@ -1,0 +1,7 @@
+torch
+gymnasium==1.4.0
+sb3-contrib==2.9.2
+stable-baselines3
+numpy
+pandas
+matplotlib
